@@ -239,7 +239,7 @@ export default function GestionBadges({
     const aImprimer = compteurs.approuvee ?? 0;
 
     /*
-     * La sélection vit à l'écran : elle suit la page affichée, et sert aux
+     * La sélection vit à l'écran : elle se garde d'une page à l'autre, et sert aux
      * trois sorties du guichet — la planche, les photos, le lien à envoyer.
      */
     const basculer = (id: number) =>
@@ -479,14 +479,18 @@ export default function GestionBadges({
                             {filtres.statut || filtres.institut || filtres.q ? ' filtré(s)' : ''})
                         </label>
 
+                        {/* Une case, comme « Tout cocher » : un lien gris passait inaperçu. */}
                         {demandes.last_page > 1 && (
-                            <button
-                                type="button"
-                                onClick={basculerLaPage}
-                                className="underline-offset-2 transition hover:underline"
-                            >
-                                {pageCochee ? 'Décocher cette page' : 'Cocher cette page seulement'}
-                            </button>
+                            <label className="flex items-center gap-2">
+                                <input
+                                    type="checkbox"
+                                    checked={pageCochee}
+                                    onChange={basculerLaPage}
+                                    className="h-4 w-4 rounded border-ink-300 text-indigo-600 focus:ring-indigo-500"
+                                />
+                                Cocher cette page seulement ({visibles.length} badge{visibles.length > 1 ? 's' : ''},
+                                page {demandes.current_page})
+                            </label>
                         )}
                     </div>
                 )}
@@ -643,7 +647,9 @@ export default function GestionBadges({
                     })}
                 </div>
 
-                <Pagination page={demandes} />
+                {/* La sélection survit au changement de page : on coche sur la
+                    page 1, on poursuit sur la page 2, et la planche les prend tous. */}
+                <Pagination page={demandes} garderEtat />
             </div>
 
             {apercu && (

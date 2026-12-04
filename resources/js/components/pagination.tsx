@@ -2,7 +2,13 @@ import { Link } from '@inertiajs/react';
 import { cn } from '@/lib/utils';
 import type { Paginated } from '@/types';
 
-export default function Pagination<T>({ page }: { page: Paginated<T> }) {
+/**
+ * Les liens d'une liste paginee.
+ *
+ * `garderEtat` conserve l'etat de l'ecran d'une page a l'autre : sans lui,
+ * Inertia remonte la page et ce qu'on y avait coche se perd.
+ */
+export default function Pagination<T>({ page, garderEtat = false }: { page: Paginated<T>; garderEtat?: boolean }) {
     if (page.last_page <= 1) return null;
 
     return (
@@ -13,6 +19,7 @@ export default function Pagination<T>({ page }: { page: Paginated<T> }) {
                         key={index}
                         href={link.url}
                         preserveScroll
+                        preserveState={garderEtat}
                         className={cn(
                             'rounded-lg border px-3 py-1.5 text-sm transition',
                             link.active

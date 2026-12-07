@@ -81,7 +81,7 @@ return [
      * pourrait essayer le bouton sur son poste. La variable force l'un ou
      * l'autre comportement.
      */
-    'libre_si_non_configure' => env('POINTAGE_LIBRE_SI_NON_CONFIGURE') === null
+    'libre_si_non_configure' => in_array(env('POINTAGE_LIBRE_SI_NON_CONFIGURE'), [null, ''], true)
         ? in_array(env('APP_ENV', 'production'), ['local', 'testing'], true)
         : (bool) env('POINTAGE_LIBRE_SI_NON_CONFIGURE'),
 

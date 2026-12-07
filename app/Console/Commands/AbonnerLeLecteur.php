@@ -23,6 +23,7 @@ class AbonnerLeLecteur extends Command
 {
     protected $signature = 'hikvision:abonner
         {--portail= : L’adresse du portail où pousser (par défaut, celle du .env)}
+        {--jeton= : Le jeton d’une pointeuse (écran Pointeuses) : pousse vers /api/pointeuses/{jeton}/evenements}
         {--voir : Montre l’abonnement en place, sans y toucher}
         {--retirer : Retire l’abonnement}';
 
@@ -52,16 +53,23 @@ class AbonnerLeLecteur extends Command
                 return self::SUCCESS;
             }
 
-            $jeton = JetonRelais::jetonPointage((string) config('hikvision.portail.secret') ?: null);
-
-            if ($jeton === null) {
-                $this->error('Le secret partagé manque : renseignez HIKVISION_RELAIS_SECRET dans le .env.');
-
-                return self::FAILURE;
-            }
-
             $portail = (string) ($this->option('portail') ?: config('hikvision.portail.url'));
-            $pose = $lecteur->abonner($portail, '/api/lecteur/pointage/'.$jeton);
+
+            // Le controle de presence : la pointeuse pousse a sa propre
+            // adresse, dont le jeton se lit dans l'ecran des pointeuses.
+            if (filled($this->option('jeton'))) {
+                $pose = $lecteur->abonner($portail, '/api/pointeuses/'.$this->option('jeton').'/evenements');
+            } else {
+                $jeton = JetonRelais::jetonPointage((string) config('hikvision.portail.secret') ?: null);
+
+                if ($jeton === null) {
+                    $this->error('Le secret partagé manque : renseignez HIKVISION_RELAIS_SECRET dans le .env.');
+
+                    return self::FAILURE;
+                }
+
+                $pose = $lecteur->abonner($portail, '/api/lecteur/pointage/'.$jeton);
+            }
 
             $this->info('Le lecteur pousse désormais vers '.$pose.'.');
             $this->newLine();

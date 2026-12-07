@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Post;
+use App\Services\Presence\PresenceQuotidienne;
+use App\Services\Presence\ReseauEtablissement;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -64,7 +66,7 @@ class DashboardController extends Controller
             $applications = $applications->filter(fn ($app) => $app->category?->slug === $categoryFilter);
         }
 
-        $checkIn = $user->checkIns()->whereDate('work_date', today())->first();
+        $checkIn = $user->checkIns()->whereDate('work_date', PresenceQuotidienne::maintenant()->toDateString())->first();
 
         $posts = fn (string $type) => Post::published()->where('type', $type)
             ->with('rubrique')
@@ -79,10 +81,14 @@ class DashboardController extends Controller
                 ->pluck('category')->filter()->unique('id')->values()
                 ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'slug' => $c->slug, 'color' => $c->color])
                 ->all(),
+            // Les heures se lisent a l'heure du Cameroun.
             'checkIn' => $checkIn ? [
-                'checkedInAt' => $checkIn->checked_in_at?->format('H:i'),
-                'checkedOutAt' => $checkIn->checked_out_at?->format('H:i'),
+                'checkedInAt' => PresenceQuotidienne::versLocale($checkIn->checked_in_at)?->format('H:i'),
+                'checkedOutAt' => PresenceQuotidienne::versLocale($checkIn->checked_out_at)?->format('H:i'),
             ] : null,
+            // Hors du reseau de l'etablissement, le bouton se tait : le
+            // serveur refuserait de toute facon.
+            'pointageAutorise' => app(ReseauEtablissement::class)->autorise($request->ip()),
             'today' => now()->translatedFormat('D j M'),
             'news' => $posts('news'),
             'announcements' => $posts('announcement'),

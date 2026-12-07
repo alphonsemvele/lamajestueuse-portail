@@ -19,6 +19,8 @@ interface Props {
     filters: { q: string | null; category: string | null };
     /** La salle de presse publique : ouverte a tous, connecte ou non. */
     lienInfo: string;
+    /** Le pointage manuel n'est permis que depuis le réseau de l'établissement. */
+    pointageAutorise: boolean;
 }
 
 function Section({
@@ -47,9 +49,21 @@ function Section({
     );
 }
 
-export default function Dashboard({ apps, quickLinks, categories, checkIn, today, news, announcements, billboard, filters, lienInfo }: Props) {
+export default function Dashboard({
+    apps,
+    quickLinks,
+    categories,
+    checkIn,
+    today,
+    news,
+    announcements,
+    billboard,
+    filters,
+    lienInfo,
+    pointageAutorise,
+}: Props) {
     const t = useT();
-    const { auth } = usePage<SharedProps>().props;
+    const { auth, errors } = usePage<SharedProps & { errors: Record<string, string> }>().props;
     const [tab, setTab] = useState<PostType>('news');
 
     const collections: Record<PostType, Post[]> = { news, announcement: announcements, billboard };
@@ -82,8 +96,19 @@ export default function Dashboard({ apps, quickLinks, categories, checkIn, today
                                     <p className="text-[11px] text-ink-400">
                                         {t('Présence')} · {today}
                                     </p>
+                                    {/* Hors du réseau de l'établissement, le bouton s'efface et l'écran dit pourquoi. */}
+                                    {!pointageAutorise && !checkIn?.checkedOutAt && (
+                                        <p className="mt-0.5 max-w-[220px] text-[11px] text-amber-700 dark:text-amber-300">
+                                            {t('Pointage possible depuis le réseau de l’établissement seulement.')}
+                                        </p>
+                                    )}
+                                    {errors?.pointage && (
+                                        <p role="alert" className="mt-0.5 max-w-[220px] text-[11px] font-medium text-red-600 dark:text-red-400">
+                                            {errors.pointage}
+                                        </p>
+                                    )}
                                 </div>
-                                {!checkIn?.checkedOutAt && (
+                                {pointageAutorise && !checkIn?.checkedOutAt && (
                                     <button
                                         type="button"
                                         onClick={() => router.post(routes.checkIn, {}, { preserveScroll: true })}

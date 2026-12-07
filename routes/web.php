@@ -29,6 +29,7 @@ use App\Http\Controllers\Modules\ProfilController;
 use App\Http\Controllers\Modules\TutorielController;
 use App\Http\Controllers\PostController;
 use App\Http\Controllers\SupportController;
+use App\Http\Middleware\PointageDepuisLeReseau;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/locale/{locale}', LocaleController::class)->name('locale.switch');
@@ -93,7 +94,10 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/applications/{application}/ouvrir', ApplicationLaunchController::class)->name('applications.open');
-    Route::post('/pointage', [CheckInController::class, 'store'])->name('checkin.store');
+    // Le pointage manuel, depuis le reseau de l'etablissement seulement.
+    Route::post('/pointage', [CheckInController::class, 'store'])
+        ->middleware(PointageDepuisLeReseau::class)
+        ->name('checkin.store');
     Route::get('/actualites/{post}', [PostController::class, 'show'])->name('posts.show');
 
     /*

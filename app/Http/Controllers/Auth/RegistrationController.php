@@ -101,6 +101,12 @@ class RegistrationController extends Controller
                 ->all()
         );
 
+        // Le module personnel « Arrivée / Départ » est actif pour chacun : on
+        // l'attribue des l'inscription, sans toucher aux instituts choisis.
+        $user->applications()->syncWithoutDetaching(
+            Application::where('module_key', 'arrivee_depart')->pluck('id')->all()
+        );
+
         AccessLog::create([
             'user_id' => $user->id,
             'action' => 'register',

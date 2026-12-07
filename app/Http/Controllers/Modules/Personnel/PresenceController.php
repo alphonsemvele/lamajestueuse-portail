@@ -121,7 +121,7 @@ class PresenceController extends Controller
     }
 
     /** @return Builder<Pointage> */
-    private function filtrer(string $du, string $au, string $recherche, ?int $institut = null): Builder
+    private function filtrer(string $du, string $au, string $recherche, ?string $institut = null): Builder
     {
         return Pointage::query()
             ->whereBetween('moment', [$du.' 00:00:00', $au.' 23:59:59'])
@@ -132,21 +132,40 @@ class PresenceController extends Controller
                     ->where('name', 'like', "%{$recherche}%")
                     ->orWhere('lastname', 'like', "%{$recherche}%")
                     ->orWhere('matricule', 'like', "%{$recherche}%"))))
-            // Filtre par institut : on ne garde que les passages des personnes
-            // rattachees a cet institut. Un passage sans compte connu (numero
-            // inconnu) n'a pas d'institut : il sort du filtre, logiquement.
-            ->when($institut !== null, fn ($q) => $q->whereHas('user.applications', fn ($a) => $a
-                ->where('applications.id', $institut)
-                ->where('applications.type', 'application')));
+            // Filtre par institut. Un numero (passage) sans compte connu n'a
+            // pas d'institut : il sort du filtre, logiquement.
+            // « LA MAJESTUEUSE » (groupe) : les personnes qui ont choisi le logo
+            // du groupe sur leur badge. En base, ce choix se reconnait a une
+            // demande de badge sans institut (application_id nul).
+            ->when($institut === self::GROUPE, fn ($q) => $q
+                ->whereNotNull('pointages.user_id')
+                ->whereExists(fn ($sub) => $sub
+                    ->select(\Illuminate\Support\Facades\DB::raw(1))
+                    ->from('demandes_badge')
+                    ->whereColumn('demandes_badge.user_id', 'pointages.user_id')
+                    ->whereNull('demandes_badge.application_id')))
+            ->when($institut !== null && $institut !== self::GROUPE, fn ($q) => $q
+                ->whereHas('user.applications', fn ($a) => $a
+                    ->where('applications.id', (int) $institut)
+                    ->where('applications.type', 'application')));
     }
 
-    /** L'institut demande en filtre, s'il existe et qu'il est actif. */
-    private function institut(Request $request): ?int
+    /** La valeur du filtre pour le groupe La Majestueuse (aucun institut). */
+    private const GROUPE = 'groupe';
+
+    /** L'institut demande en filtre : un id d'institut, le groupe, ou rien. */
+    private function institut(Request $request): ?string
     {
-        $id = (int) $request->query('institut');
+        $valeur = (string) $request->query('institut');
+
+        if ($valeur === self::GROUPE) {
+            return self::GROUPE;
+        }
+
+        $id = (int) $valeur;
 
         return $id > 0 && \App\Models\Application::where('id', $id)
-            ->where('type', 'application')->exists() ? $id : null;
+            ->where('type', 'application')->exists() ? (string) $id : null;
     }
 
     /**

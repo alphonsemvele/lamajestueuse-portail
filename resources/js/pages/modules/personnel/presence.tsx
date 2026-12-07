@@ -22,7 +22,7 @@ interface Pointage {
 
 interface Props {
     pointages: Paginated<Pointage>;
-    filtres: { du: string; au: string; q: string; institut: number | null };
+    filtres: { du: string; au: string; q: string; institut: string | null };
     instituts: { id: number; name: string }[];
     resume: {
         passages: number;
@@ -192,6 +192,8 @@ export default function Presence({ pointages, filtres, instituts, resume, parPer
                                             {inst.name}
                                         </option>
                                     ))}
+                                    {/* Le groupe : badge au logo LA MAJESTUEUSE. */}
+                                    <option value="groupe">LA MAJESTUEUSE</option>
                                 </select>
                             </label>
                         )}

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\LecteurHikvision;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,6 +22,7 @@ class User extends Authenticatable
         'name', 'lastname', 'sexe', 'matricule', 'email', 'phone', 'poste', 'entite',
         'avatar', 'avatar_cadrage', 'role', 'status', 'locale', 'password', 'last_login_at',
         'self_registered', 'approved_at', 'dans_le_personnel', 'employeur_id',
+        'numero_pointeuse', 'numero_carte', 'horaire_travail_id',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -215,6 +217,29 @@ class User extends Authenticatable
     public function checkIns(): HasMany
     {
         return $this->hasMany(CheckIn::class);
+    }
+
+    /** L'horaire propre a cette personne, quand la RH lui en a donne un. */
+    public function horaireTravail(): BelongsTo
+    {
+        return $this->belongsTo(HoraireTravail::class);
+    }
+
+    /**
+     * Le numero sous lequel la pointeuse connait cette personne : celui que
+     * la RH a saisi, sinon les chiffres du matricule — le DS-K1T321MFWX
+     * refuse les lettres dans ce champ.
+     */
+    public function numeroDansLaPointeuse(): string
+    {
+        return filled($this->numero_pointeuse)
+            ? (string) $this->numero_pointeuse
+            : LecteurHikvision::numeroDepuisMatricule($this->matricule);
+    }
+
+    public function justificationsAbsence(): HasMany
+    {
+        return $this->hasMany(JustificationAbsence::class);
     }
 
     public function accessLogs(): HasMany

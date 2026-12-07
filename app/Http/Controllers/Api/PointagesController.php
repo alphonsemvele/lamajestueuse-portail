@@ -7,6 +7,7 @@ use App\Models\Pointage;
 use App\Models\RelaisLecteur;
 use App\Services\JetonRelais;
 use App\Services\LecturePointage;
+use App\Services\Presence\ReceptionPointeuse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Log;
 class PointagesController extends Controller
 {
     /** Le lecteur annonce un passage, a l'instant ou il a lieu. */
-    public function recevoir(Request $request, string $jeton, LecturePointage $lecture): JsonResponse
+    public function recevoir(Request $request, string $jeton, LecturePointage $lecture, ReceptionPointeuse $reception): JsonResponse
     {
         $attendu = JetonRelais::jetonPointage();
 
@@ -48,6 +49,10 @@ class PointagesController extends Controller
         if ($evenements === []) {
             Log::info('Pointage : annonce illisible du lecteur.', ['type' => $request->header('Content-Type')]);
         }
+
+        // Le controle de presence archive aussi ces passages et en tire la
+        // presence du jour ; le journal ci-dessus est deja alimente.
+        $reception->recevoir($evenements, null, 'push', alimenterJournal: false);
 
         return response()->json(['recus' => count($evenements), 'gardes' => $gardes]);
     }

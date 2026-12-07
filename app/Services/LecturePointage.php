@@ -81,10 +81,15 @@ class LecturePointage
     {
         $annonce = $evenement['dateTime'] ?? $evenement['AccessControllerEvent']['currentVerifyMode'] ?? null;
 
+        /*
+         * L'heure est ramenee a celle du Cameroun : un lecteur dont l'horloge
+         * est restee en UTC+8 annonce « 21:59+08:00 » pour 14:59 a Douala, et
+         * la date du passage en dependait.
+         */
         try {
-            return Carbon::parse((string) $annonce);
+            return Carbon::parse((string) $annonce)->setTimezone((string) config('presence.fuseau', 'Africa/Douala'));
         } catch (\Throwable) {
-            return now();
+            return now((string) config('presence.fuseau', 'Africa/Douala'));
         }
     }
 

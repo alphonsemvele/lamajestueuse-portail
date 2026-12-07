@@ -16,7 +16,7 @@ class Employeur extends Model
 {
     protected $fillable = [
         'nom', 'sigle', 'logo', 'application_id', 'niu', 'numero_cnps',
-        'banque', 'compte_bancaire', 'signataire', 'actif',
+        'banque', 'compte_bancaire', 'signataire', 'actif', 'horaire_travail_id',
     ];
 
     protected $casts = ['actif' => 'boolean'];
@@ -35,6 +35,12 @@ class Employeur extends Model
     public function gestionnaires(): BelongsToMany
     {
         return $this->belongsToMany(User::class)->withTimestamps();
+    }
+
+    /** L'horaire que suit le personnel de cet employeur, sauf horaire propre. */
+    public function horaireTravail(): BelongsTo
+    {
+        return $this->belongsTo(HoraireTravail::class);
     }
 
     public function bulletins(): HasMany

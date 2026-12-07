@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\ApplicationRosterController;
 use App\Http\Controllers\Api\ApplicationSyncController;
+use App\Http\Controllers\Api\EvenementsPointeuseController;
 use App\Http\Controllers\Api\PointagesController;
 use App\Http\Controllers\Api\RelaisLecteurController;
 use Illuminate\Support\Facades\Route;
@@ -47,3 +48,13 @@ Route::post('/lecteur/pointage/{jeton}', [PointagesController::class, 'recevoir'
 Route::post('/lecteur/pointages', [PointagesController::class, 'rattraper'])
     ->middleware('throttle:60,1')
     ->name('api.lecteur.pointages');
+
+/*
+ * Controle de presence : chaque pointeuse pousse ses evenements a sa propre
+ * adresse, qui porte son jeton (Configuration › Reseau › Avance › HTTP
+ * Listening). Sans session, idempotent : un meme evenement recu deux fois ne
+ * compte qu'une. Voir docs/controle-presence.md.
+ */
+Route::post('/pointeuses/{jeton}/evenements', EvenementsPointeuseController::class)
+    ->middleware('throttle:600,1')
+    ->name('api.pointeuses.evenements');

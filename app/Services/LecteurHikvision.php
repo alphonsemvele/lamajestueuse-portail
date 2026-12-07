@@ -503,6 +503,42 @@ class LecteurHikvision
     }
 
     /**
+     * Une page du journal des evenements de controle d'acces (AcsEvent).
+     *
+     * L'appareil garde ses evenements numerotes (serialNo) : on lui demande
+     * ceux qui suivent le dernier connu, page par page. « beginSerialNo »
+     * n'est pas compris de tous les firmwares — l'appelant refiltre donc
+     * sur le numero de toute facon.
+     *
+     * @return array{evenements: list<array<string, mixed>>, encore: bool, total: ?int}
+     */
+    public function evenements(int $position, int $nombre, ?int $apresSerial = null): array
+    {
+        $condition = [
+            'searchID' => 'portail-'.substr(md5((string) $apresSerial), 0, 8),
+            'searchResultPosition' => $position,
+            'maxResults' => $nombre,
+            'major' => 5,
+            'minor' => 0,
+            'timeReverseOrder' => false,
+        ];
+
+        if ($apresSerial !== null) {
+            $condition['beginSerialNo'] = $apresSerial + 1;
+        }
+
+        $corps = $this->lire('POST', '/ISAPI/AccessControl/AcsEvent?format=json', ['AcsEventCond' => $condition]);
+        $page = $corps['AcsEvent'] ?? [];
+        $liste = array_values(array_filter((array) ($page['InfoList'] ?? []), 'is_array'));
+
+        return [
+            'evenements' => $liste,
+            'encore' => mb_strtoupper((string) ($page['responseStatusStrg'] ?? '')) === 'MORE' && $liste !== [],
+            'total' => isset($page['totalMatches']) ? (int) $page['totalMatches'] : null,
+        ];
+    }
+
+    /**
      * Un appel au lecteur, dont on verifie la reponse.
      *
      * L'ISAPI repond 200 meme quand il refuse : le verdict est dans le

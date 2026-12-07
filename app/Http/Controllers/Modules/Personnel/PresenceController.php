@@ -41,7 +41,7 @@ class PresenceController extends Controller
         $institut = $this->institut($request);
 
         $pointages = $this->filtrer($du, $au, $recherche, $institut)
-            ->with('user')
+            ->with('user.applications')
             ->orderByDesc('moment')
             ->paginate(40)
             ->withQueryString()
@@ -55,6 +55,9 @@ class PresenceController extends Controller
                 'sens' => $pointage->sens,
                 'moyenLibelle' => Pointage::MOYENS[$pointage->moyen] ?? $pointage->moyen,
                 'connu' => $pointage->user_id !== null,
+                // Les instituts de la personne, avec leur couleur : chaque
+                // passage porte ainsi, d'un coup d'oeil, de qui il releve.
+                'instituts' => $this->institutsDe($pointage),
             ]);
 
         return Inertia::render('modules/personnel/presence', [
@@ -179,6 +182,28 @@ class PresenceController extends Controller
             ->where('type', 'application')->where('is_active', true)
             ->orderBy('name')->get(['id', 'name'])
             ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name])->all();
+    }
+
+    /**
+     * Les instituts de la personne qui a pointe, nom et couleur, pour les
+     * pastilles de l'historique. Lit les applications deja chargees : pas de
+     * requete par ligne.
+     *
+     * @return array<int, array{name: string, color: string}>
+     */
+    private function institutsDe(Pointage $pointage): array
+    {
+        $user = $pointage->user;
+
+        if ($user === null) {
+            return [];
+        }
+
+        return $user->applications
+            ->where('type', 'application')
+            ->where('is_active', true)
+            ->map(fn ($a) => ['name' => $a->name, 'color' => $a->color ?: '#64748b'])
+            ->values()->all();
     }
 
     /** @return array<string, mixed> */

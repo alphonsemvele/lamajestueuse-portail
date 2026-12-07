@@ -18,6 +18,7 @@ interface Pointage {
     moyen: string;
     moyenLibelle: string;
     connu: boolean;
+    instituts: { name: string; color: string }[];
 }
 
 interface Props {
@@ -340,6 +341,7 @@ export default function Presence({ pointages, filtres, instituts, resume, parPer
                                     )}
                                     <th className="px-4 py-2.5 font-medium">Heure</th>
                                     <th className="px-4 py-2.5 font-medium">Personne</th>
+                                    <th className="px-4 py-2.5 font-medium">Institut</th>
                                     <th className="px-4 py-2.5 font-medium">Matricule</th>
                                     <th className="px-4 py-2.5 font-medium">Sens</th>
                                     <th className="px-4 py-2.5 font-medium">Moyen</th>
@@ -365,6 +367,23 @@ export default function Presence({ pointages, filtres, instituts, resume, parPer
                                                 <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
                                                     inconnu du portail
                                                 </span>
+                                            )}
+                                        </td>
+                                        <td className="px-4 py-2.5">
+                                            {pointage.instituts.length > 0 ? (
+                                                <span className="flex flex-wrap gap-1">
+                                                    {pointage.instituts.map((inst) => (
+                                                        <span
+                                                            key={inst.name}
+                                                            className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                                                            style={{ backgroundColor: inst.color }}
+                                                        >
+                                                            {inst.name}
+                                                        </span>
+                                                    ))}
+                                                </span>
+                                            ) : (
+                                                <span className="text-ink-300 dark:text-ink-600">—</span>
                                             )}
                                         </td>
                                         <td className="px-4 py-2.5 font-mono text-[13px] tabular-nums text-ink-600 dark:text-ink-300">

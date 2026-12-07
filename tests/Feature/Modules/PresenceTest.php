@@ -228,7 +228,9 @@ class PresenceTest extends TestCase
         // qui les separe ne compte pas.
         $this->assertCount(4, $lignes);
         // Le nom porte une espace : le tableur le met entre guillemets.
-        $this->assertStringContainsString('260147;"MVELE Alphonse";1;3', $contenu);
+        // 260147 est passe a 8h, 12h et 17h : on ne retient qu'une entree
+        // (le matin) et une sortie (la plus tard) — deux passages, pas trois.
+        $this->assertStringContainsString('260147;"MVELE Alphonse";1;2', $contenu);
         $this->assertStringContainsString('260039;"MVELE Alphonse";1;1', $contenu);
     }
 

@@ -22,7 +22,8 @@ interface Pointage {
 
 interface Props {
     pointages: Paginated<Pointage>;
-    filtres: { du: string; au: string; q: string };
+    filtres: { du: string; au: string; q: string; institut: number | null };
+    instituts: { id: number; name: string }[];
     resume: {
         passages: number;
         personnes: number;
@@ -55,7 +56,7 @@ function heureDe(valeur: string | null): string {
         : date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 }
 
-export default function Presence({ pointages, filtres, resume, parPersonne, lecteur }: Props) {
+export default function Presence({ pointages, filtres, instituts, resume, parPersonne, lecteur }: Props) {
     const [vue, setVue] = useState<'passages' | 'personnes'>('passages');
     const [recherche, setRecherche] = useState(filtres.q);
 
@@ -73,10 +74,10 @@ export default function Presence({ pointages, filtres, resume, parPersonne, lect
         return () => clearInterval(minuterie);
     }, []);
 
-    const voir = (champs: Partial<{ du: string; au: string; q: string }>) => {
+    const voir = (champs: Partial<{ du: string; au: string; q: string; institut: string }>) => {
         router.get(
             routes.personnel.presence,
-            { du: filtres.du, au: filtres.au, q: recherche, ...champs },
+            { du: filtres.du, au: filtres.au, q: recherche, institut: filtres.institut ?? '', ...champs },
             { preserveState: true },
         );
     };
@@ -92,6 +93,7 @@ export default function Presence({ pointages, filtres, resume, parPersonne, lect
             du: filtres.du,
             au: filtres.au,
             q: filtres.q,
+            institut: filtres.institut ? String(filtres.institut) : '',
             vue,
             format,
         }).toString()}`;
@@ -173,6 +175,26 @@ export default function Presence({ pointages, filtres, resume, parPersonne, lect
                                 className="w-44"
                             />
                         </label>
+
+                        {instituts.length > 0 && (
+                            <label className="block">
+                                <span className="mb-1 block text-[13px] font-medium text-ink-700 dark:text-ink-200">
+                                    Institut
+                                </span>
+                                <select
+                                    value={filtres.institut ?? ''}
+                                    onChange={(event) => voir({ institut: event.target.value })}
+                                    className="h-10 w-48 rounded-lg border border-ink-200 bg-white px-3 text-sm text-ink-800 dark:border-white/10 dark:bg-ink-900 dark:text-ink-100"
+                                >
+                                    <option value="">Tous les instituts</option>
+                                    {instituts.map((inst) => (
+                                        <option key={inst.id} value={inst.id}>
+                                            {inst.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                        )}
 
                         <label className="block min-w-[200px] flex-1">
                             <span className="mb-1 block text-[13px] font-medium text-ink-700 dark:text-ink-200">

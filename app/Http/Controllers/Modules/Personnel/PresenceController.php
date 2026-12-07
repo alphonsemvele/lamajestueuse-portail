@@ -38,8 +38,9 @@ class PresenceController extends Controller
 
         [$du, $au] = $this->periode($request);
         $recherche = trim((string) $request->query('q'));
+        $institut = $this->institut($request);
 
-        $pointages = $this->filtrer($du, $au, $recherche)
+        $pointages = $this->filtrer($du, $au, $recherche, $institut)
             ->with('user')
             ->orderByDesc('moment')
             ->paginate(40)
@@ -58,9 +59,10 @@ class PresenceController extends Controller
 
         return Inertia::render('modules/personnel/presence', [
             'pointages' => $pointages,
-            'filtres' => ['du' => $du, 'au' => $au, 'q' => $recherche],
-            'resume' => $this->resume($du, $au, $recherche),
-            'parPersonne' => $this->parPersonne($du, $au, $recherche)->take(200)->values()->all(),
+            'filtres' => ['du' => $du, 'au' => $au, 'q' => $recherche, 'institut' => $institut],
+            'instituts' => $this->instituts(),
+            'resume' => $this->resume($du, $au, $recherche, $institut),
+            'parPersonne' => $this->parPersonne($du, $au, $recherche, $institut)->take(200)->values()->all(),
             'lecteur' => $this->etatDuLecteur(),
             'peutGerer' => $this->peutGerer($request->user()),
         ]);
@@ -73,16 +75,17 @@ class PresenceController extends Controller
 
         [$du, $au] = $this->periode($request);
         $recherche = trim((string) $request->query('q'));
+        $institut = $this->institut($request);
 
         // « personnes » rend le journal recapitule — une ligne par personne,
         // avec le nombre de passages ; « passages » rend le detail.
         $parPersonne = $request->query('vue') === 'personnes';
 
         return $request->query('format') === 'pdf'
-            ? $this->registrePdf($du, $au, $recherche, $pdf)
+            ? $this->registrePdf($du, $au, $recherche, $pdf, $institut)
             : ($parPersonne
-                ? $this->tableurParPersonne($du, $au, $recherche)
-                : $this->tableur($du, $au, $recherche));
+                ? $this->tableurParPersonne($du, $au, $recherche, $institut)
+                : $this->tableur($du, $au, $recherche, $institut));
     }
 
     // ------------------------------------------------------------ la lecture
@@ -118,7 +121,7 @@ class PresenceController extends Controller
     }
 
     /** @return Builder<Pointage> */
-    private function filtrer(string $du, string $au, string $recherche): Builder
+    private function filtrer(string $du, string $au, string $recherche, ?int $institut = null): Builder
     {
         return Pointage::query()
             ->whereBetween('moment', [$du.' 00:00:00', $au.' 23:59:59'])
@@ -128,13 +131,41 @@ class PresenceController extends Controller
                 ->orWhereHas('user', fn ($u) => $u
                     ->where('name', 'like', "%{$recherche}%")
                     ->orWhere('lastname', 'like', "%{$recherche}%")
-                    ->orWhere('matricule', 'like', "%{$recherche}%"))));
+                    ->orWhere('matricule', 'like', "%{$recherche}%"))))
+            // Filtre par institut : on ne garde que les passages des personnes
+            // rattachees a cet institut. Un passage sans compte connu (numero
+            // inconnu) n'a pas d'institut : il sort du filtre, logiquement.
+            ->when($institut !== null, fn ($q) => $q->whereHas('user.applications', fn ($a) => $a
+                ->where('applications.id', $institut)
+                ->where('applications.type', 'application')));
+    }
+
+    /** L'institut demande en filtre, s'il existe et qu'il est actif. */
+    private function institut(Request $request): ?int
+    {
+        $id = (int) $request->query('institut');
+
+        return $id > 0 && \App\Models\Application::where('id', $id)
+            ->where('type', 'application')->exists() ? $id : null;
+    }
+
+    /**
+     * Les instituts proposes au filtre : les applications du groupe, actives.
+     *
+     * @return array<int, array{id: int, name: string}>
+     */
+    private function instituts(): array
+    {
+        return \App\Models\Application::query()
+            ->where('type', 'application')->where('is_active', true)
+            ->orderBy('name')->get(['id', 'name'])
+            ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name])->all();
     }
 
     /** @return array<string, mixed> */
-    private function resume(string $du, string $au, string $recherche): array
+    private function resume(string $du, string $au, string $recherche, ?int $institut = null): array
     {
-        $base = $this->filtrer($du, $au, $recherche);
+        $base = $this->filtrer($du, $au, $recherche, $institut);
 
         return [
             'passages' => (clone $base)->count(),
@@ -154,9 +185,9 @@ class PresenceController extends Controller
      *
      * @return Collection<int, array<string, mixed>>
      */
-    private function parPersonne(string $du, string $au, string $recherche): Collection
+    private function parPersonne(string $du, string $au, string $recherche, ?int $institut = null): Collection
     {
-        return $this->filtrer($du, $au, $recherche)
+        return $this->filtrer($du, $au, $recherche, $institut)
             ->selectRaw('numero, MAX(nom) as nom, MAX(user_id) as user_id, COUNT(*) as passages')
             ->selectRaw('MIN(moment) as premier, MAX(moment) as dernier')
             ->selectRaw('COUNT(DISTINCT date(moment)) as jours')
@@ -190,7 +221,7 @@ class PresenceController extends Controller
     // ------------------------------------------------------------ l'emporter
 
     /** Le registre, mis en page pour le papier. */
-    private function registrePdf(string $du, string $au, string $recherche, BulletinPdf $pdf): SymfonyResponse
+    private function registrePdf(string $du, string $au, string $recherche, BulletinPdf $pdf, ?int $institut = null): SymfonyResponse
     {
         $unSeulJour = $du === $au;
 
@@ -198,12 +229,12 @@ class PresenceController extends Controller
             'du' => Carbon::parse($du)->translatedFormat('j F Y'),
             'au' => Carbon::parse($au)->translatedFormat('j F Y'),
             'unSeulJour' => $unSeulJour,
-            'resume' => $this->resume($du, $au, $recherche),
-            'personnes' => $this->parPersonne($du, $au, $recherche),
+            'resume' => $this->resume($du, $au, $recherche, $institut),
+            'personnes' => $this->parPersonne($du, $au, $recherche, $institut),
             // Le detail n'a de sens que sur une journee : sur un mois, il
             // ferait trente pages que personne ne lirait.
             'passages' => $unSeulJour
-                ? $this->filtrer($du, $au, $recherche)->with('user')->orderBy('moment')->get()
+                ? $this->filtrer($du, $au, $recherche, $institut)->with('user')->orderBy('moment')->get()
                 : collect(),
             'recherche' => $recherche,
             'editeLe' => now()->translatedFormat('j F Y à H:i'),
@@ -225,9 +256,9 @@ class PresenceController extends Controller
      * quelqu'un s'est presente sur la periode, et entre quelles dates — sans
      * avoir a depouiller des milliers de lignes.
      */
-    private function tableurParPersonne(string $du, string $au, string $recherche): SymfonyResponse
+    private function tableurParPersonne(string $du, string $au, string $recherche, ?int $institut = null): SymfonyResponse
     {
-        $personnes = $this->parPersonne($du, $au, $recherche);
+        $personnes = $this->parPersonne($du, $au, $recherche, $institut);
         $nom = 'presence-par-personne-'.$du.($du === $au ? '' : '-au-'.$au).'.csv';
 
         return response()->streamDownload(function () use ($personnes, $du, $au) {
@@ -263,9 +294,9 @@ class PresenceController extends Controller
      * Le point-virgule et le marqueur d'UTF-8 sont ceux du fichier du
      * personnel : Excel les reconnait sans qu'on ait rien a regler.
      */
-    private function tableur(string $du, string $au, string $recherche): SymfonyResponse
+    private function tableur(string $du, string $au, string $recherche, ?int $institut = null): SymfonyResponse
     {
-        $passages = $this->filtrer($du, $au, $recherche)->with('user')->orderBy('moment');
+        $passages = $this->filtrer($du, $au, $recherche, $institut)->with('user')->orderBy('moment');
         $nom = 'presence-'.$du.($du === $au ? '' : '-au-'.$au).'.csv';
 
         return response()->streamDownload(function () use ($passages) {

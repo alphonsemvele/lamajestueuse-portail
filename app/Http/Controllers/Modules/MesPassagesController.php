@@ -6,7 +6,6 @@ use App\Http\Controllers\Concerns\ServesModule;
 use App\Http\Controllers\Controller;
 use App\Models\Pointage;
 use App\Services\LecteurHikvision;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -25,20 +24,16 @@ class MesPassagesController extends Controller
 
     public const MODULE = 'arrivee_depart';
 
-    private const JOURS_MAX = 366;
-
     public function index(Request $request): Response
     {
         $this->autoriserAcces($request->user());
 
         $user = $request->user();
-        [$du, $au] = $this->periode($request);
         $numero = LecteurHikvision::numeroDepuisMatricule($user->matricule);
 
-        // Les passages de cette personne : par son compte, ou par le numero
-        // que porte son matricule sur le lecteur.
+        // Tous les passages de cette personne : par son compte, ou par le
+        // numero que porte son matricule sur le lecteur.
         $base = Pointage::query()
-            ->whereBetween('moment', [$du.' 00:00:00', $au.' 23:59:59'])
             ->where(function ($q) use ($user, $numero) {
                 $q->where('user_id', $user->id);
                 if ($numero !== '') {
@@ -46,14 +41,15 @@ class MesPassagesController extends Controller
                 }
             });
 
-        // Une arrivee (la plus tot) et un depart (le plus tard) par jour.
+        // Une arrivee (la plus tot) et un depart (le plus tard) par jour, du
+        // plus recent au plus ancien, trente par page.
         $passages = (clone $base)
             ->selectRaw('MIN(id) as id, numero, sens, '
                 ."CASE WHEN sens = 'entree' THEN MIN(moment) ELSE MAX(moment) END as moment, "
                 .'MAX(moyen) as moyen')
             ->groupBy('numero', 'sens', DB::raw('DATE(moment)'))
             ->orderByDesc('moment')
-            ->paginate(31)
+            ->paginate(30)
             ->withQueryString()
             ->through(fn (Pointage $p) => [
                 'id' => $p->id,
@@ -67,7 +63,6 @@ class MesPassagesController extends Controller
 
         return Inertia::render('modules/mes-passages/index', [
             'passages' => $passages,
-            'filtres' => ['du' => $du, 'au' => $au],
             'resume' => [
                 'jours' => $jour(clone $base),
                 'arrivees' => $jour((clone $base)->where('sens', 'entree')),
@@ -78,32 +73,5 @@ class MesPassagesController extends Controller
                 'matricule' => $user->matricule,
             ],
         ]);
-    }
-
-    /**
-     * La periode regardee : celle demandee, ou les trente derniers jours.
-     *
-     * @return array{0: string, 1: string}
-     */
-    private function periode(Request $request): array
-    {
-        $lire = function (string $champ) use ($request): ?string {
-            $valeur = (string) $request->query($champ);
-
-            return preg_match('/^\d{4}-\d{2}-\d{2}$/', $valeur) === 1 ? $valeur : null;
-        };
-
-        $au = $lire('au') ?? now()->toDateString();
-        $du = $lire('du') ?? Carbon::parse($au)->subDays(29)->toDateString();
-
-        if ($du > $au) {
-            [$du, $au] = [$au, $du];
-        }
-
-        if (Carbon::parse($du)->diffInDays(Carbon::parse($au)) > self::JOURS_MAX) {
-            $du = Carbon::parse($au)->subDays(self::JOURS_MAX)->toDateString();
-        }
-
-        return [$du, $au];
     }
 }

@@ -1,7 +1,6 @@
-import { router } from '@inertiajs/react';
 import Icon from '@/components/icon';
 import Pagination from '@/components/pagination';
-import { Card, Input } from '@/components/ui';
+import { Card } from '@/components/ui';
 import PortalLayout from '@/layouts/portal-layout';
 import type { Paginated } from '@/types';
 
@@ -15,18 +14,11 @@ interface Passage {
 
 interface Props {
     passages: Paginated<Passage>;
-    filtres: { du: string; au: string };
     resume: { jours: number; arrivees: number; departs: number };
     identite: { nom: string; matricule: string | null };
 }
 
-export default function MesPassages({ passages, filtres, resume, identite }: Props) {
-    const voir = (champs: Partial<{ du: string; au: string }>) => {
-        router.get('/mes-passages', { du: filtres.du, au: filtres.au, ...champs }, { preserveState: true });
-    };
-
-    const aujourdhui = new Date().toISOString().slice(0, 10);
-
+export default function MesPassages({ passages, resume, identite }: Props) {
     const cases = [
         { libelle: 'Jours présents', valeur: resume.jours, couleur: 'text-ink-900 dark:text-white' },
         { libelle: 'Arrivées', valeur: resume.arrivees, couleur: 'text-emerald-600 dark:text-emerald-400' },
@@ -59,29 +51,6 @@ export default function MesPassages({ passages, filtres, resume, identite }: Pro
                         </Card>
                     ))}
                 </div>
-
-                <Card className="flex flex-wrap items-end gap-3 p-4">
-                    <label className="block">
-                        <span className="mb-1 block text-[13px] font-medium text-ink-700 dark:text-ink-200">Du</span>
-                        <Input
-                            type="date"
-                            value={filtres.du}
-                            max={aujourdhui}
-                            onChange={(event) => voir({ du: event.target.value })}
-                            className="w-44"
-                        />
-                    </label>
-                    <label className="block">
-                        <span className="mb-1 block text-[13px] font-medium text-ink-700 dark:text-ink-200">Au</span>
-                        <Input
-                            type="date"
-                            value={filtres.au}
-                            max={aujourdhui}
-                            onChange={(event) => voir({ au: event.target.value })}
-                            className="w-44"
-                        />
-                    </label>
-                </Card>
 
                 <Card className="overflow-hidden p-0">
                     {passages.data.length === 0 ? (

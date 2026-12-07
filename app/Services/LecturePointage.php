@@ -38,25 +38,42 @@ class LecturePointage
         }
 
         $moment = $this->moment($evenement);
-        $empreinte = hash('sha256', implode('|', [
-            $acces['serialNo'] ?? '',
-            $numero,
-            $moment->toIso8601String(),
-            $acces['subEventType'] ?? $acces['minorEventType'] ?? '',
-        ]));
+        $sens = $this->sens($moment);
+
+        // Un seul passage retenu par personne, par jour et par sens : l'entree
+        // du matin (la plus tot) et la sortie de l'apres-midi (la plus tard).
+        // Les scans repetes d'une meme demi-journee ne creent pas de doublon.
+        $empreinte = hash('sha256', implode('|', [$numero, $moment->toDateString(), $sens]));
 
         $personne = $this->personne($numero);
+        $existant = Pointage::where('empreinte', $empreinte)->first();
 
-        return Pointage::updateOrCreate(['empreinte' => $empreinte], [
+        $champs = [
             'numero' => $numero,
             'user_id' => $personne?->id,
             'nom' => trim((string) ($acces['name'] ?? '')) ?: $personne?->nomOfficiel(),
             'moment' => $moment,
-            'sens' => $this->sens($acces),
+            'sens' => $sens,
             'moyen' => $this->moyen($acces),
             'porte' => isset($acces['doorNo']) ? (string) $acces['doorNo'] : null,
             'brut' => $evenement,
-        ]);
+        ];
+
+        if ($existant === null) {
+            return Pointage::create(['empreinte' => $empreinte] + $champs);
+        }
+
+        // On ne garde que l'heure la plus parlante : l'arrivee la plus tot,
+        // le depart le plus tard. Sinon la ligne du jour ne bouge pas.
+        $remplacer = $sens === 'entree'
+            ? $moment->lt($existant->moment)
+            : $moment->gt($existant->moment);
+
+        if ($remplacer) {
+            $existant->update($champs);
+        }
+
+        return $existant;
     }
 
     /** @param array<string, mixed> $evenement */
@@ -84,15 +101,14 @@ class LecturePointage
             ->first();
     }
 
-    /** @param array<string, mixed> $acces */
-    private function sens(array $acces): string
+    /**
+     * Le sens d'un passage, donne par l'heure : convention du site — avant
+     * midi on arrive, a partir de midi on repart. Un terminal unique ne
+     * distingue pas physiquement l'entree de la sortie ; l'heure tranche.
+     */
+    private function sens(Carbon $moment): string
     {
-        // Le lecteur d'entree porte le numero 1, celui de sortie le 2.
-        return match ((int) ($acces['cardReaderNo'] ?? 0)) {
-            1 => 'entree',
-            2 => 'sortie',
-            default => 'inconnu',
-        };
+        return $moment->hour < 12 ? 'entree' : 'sortie';
     }
 
     /** @param array<string, mixed> $acces */

@@ -40,7 +40,7 @@ class PresenceController extends Controller
         $recherche = trim((string) $request->query('q'));
         $institut = $this->institut($request);
 
-        $pointages = $this->filtrer($du, $au, $recherche, $institut)
+        $pointages = $this->dedupe($this->filtrer($du, $au, $recherche, $institut))
             ->with('user.applications')
             ->orderByDesc('moment')
             ->paginate(40)
@@ -153,6 +153,23 @@ class PresenceController extends Controller
                     ->where('applications.type', 'application')));
     }
 
+    /**
+     * La meme liste, dedoublonnee a l'affichage : une entree (la plus tot) et
+     * une sortie (la plus tard) par personne et par jour. Les scans repetes
+     * d'une demi-journee ne font qu'une ligne — sans rien supprimer en base.
+     *
+     * @param  Builder<Pointage>  $base
+     * @return Builder<Pointage>
+     */
+    private function dedupe(Builder $base): Builder
+    {
+        return $base
+            ->selectRaw("MIN(id) as id, numero, MAX(user_id) as user_id, MAX(nom) as nom, sens, "
+                ."CASE WHEN sens = 'entree' THEN MIN(moment) ELSE MAX(moment) END as moment, "
+                ."MAX(moyen) as moyen, MAX(porte) as porte")
+            ->groupBy('numero', 'sens', \Illuminate\Support\Facades\DB::raw('DATE(moment)'));
+    }
+
     /** La valeur du filtre pour le groupe La Majestueuse (aucun institut). */
     private const GROUPE = 'groupe';
 
@@ -212,7 +229,7 @@ class PresenceController extends Controller
         $base = $this->filtrer($du, $au, $recherche, $institut);
 
         return [
-            'passages' => (clone $base)->count(),
+            'passages' => \Illuminate\Support\Facades\DB::query()->fromSub($this->dedupe(clone $base)->toBase(), 't')->count(),
             'personnes' => (clone $base)->distinct()->count('numero'),
             'jours' => (clone $base)->distinct()->count(\Illuminate\Support\Facades\DB::raw('date(moment)')),
             'premier' => (clone $base)->min('moment'),
@@ -231,7 +248,9 @@ class PresenceController extends Controller
      */
     private function parPersonne(string $du, string $au, string $recherche, ?int $institut = null): Collection
     {
-        return $this->filtrer($du, $au, $recherche, $institut)
+        $dedup = $this->dedupe($this->filtrer($du, $au, $recherche, $institut))->toBase();
+
+        return \Illuminate\Support\Facades\DB::query()->fromSub($dedup, 'd')
             ->selectRaw('numero, MAX(nom) as nom, MAX(user_id) as user_id, COUNT(*) as passages')
             ->selectRaw('MIN(moment) as premier, MAX(moment) as dernier')
             ->selectRaw('COUNT(DISTINCT date(moment)) as jours')
@@ -278,7 +297,7 @@ class PresenceController extends Controller
             // Le detail n'a de sens que sur une journee : sur un mois, il
             // ferait trente pages que personne ne lirait.
             'passages' => $unSeulJour
-                ? $this->filtrer($du, $au, $recherche, $institut)->with('user')->orderBy('moment')->get()
+                ? $this->dedupe($this->filtrer($du, $au, $recherche, $institut))->with('user')->orderBy('moment')->get()
                 : collect(),
             'recherche' => $recherche,
             'editeLe' => now()->translatedFormat('j F Y à H:i'),
@@ -340,7 +359,7 @@ class PresenceController extends Controller
      */
     private function tableur(string $du, string $au, string $recherche, ?int $institut = null): SymfonyResponse
     {
-        $passages = $this->filtrer($du, $au, $recherche, $institut)->with('user')->orderBy('moment');
+        $passages = $this->dedupe($this->filtrer($du, $au, $recherche, $institut))->with('user')->orderBy('moment');
         $nom = 'presence-'.$du.($du === $au ? '' : '-au-'.$au).'.csv';
 
         return response()->streamDownload(function () use ($passages) {

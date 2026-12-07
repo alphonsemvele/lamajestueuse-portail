@@ -158,7 +158,7 @@
                     <td class="heure">{{ $passage->moment?->format('H:i:s') }}</td>
                     <td class="matricule">{{ $passage->user?->matricule ?: $passage->numero }}</td>
                     <td>{{ $passage->nomAffiche() }}</td>
-                    <td>{{ ['entree' => 'Entrée', 'sortie' => 'Sortie'][$passage->sens] ?? '—' }}</td>
+                    <td>{{ ['entree' => 'Arrivée', 'sortie' => 'Départ'][$passage->sens] ?? '—' }}</td>
                     <td>{{ \App\Models\Pointage::MOYENS[$passage->moyen] ?? $passage->moyen }}</td>
                 </tr>
             @endforeach

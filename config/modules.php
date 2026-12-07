@@ -36,6 +36,18 @@ return [
         'manage_roles' => [],
     ],
 
+    'arrivee_depart' => [
+        'name' => 'Arrivée / Départ',
+        'description' => 'Votre historique personnel d’arrivées et de départs.',
+        'route' => 'mes-passages.index',
+        'admin_route' => null,
+        'icon' => 'clock',
+        'color' => '#0e7490',
+        // Chacun consulte le sien : le module s'ouvre a tout le personnel.
+        'ouvert_a_tous' => true,
+        'manage_roles' => [],
+    ],
+
     'tutoriels' => [
         'name' => 'Tutoriels',
         'description' => 'Apprendre à se servir du portail, module par module.',

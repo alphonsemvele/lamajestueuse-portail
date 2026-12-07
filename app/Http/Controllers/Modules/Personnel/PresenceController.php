@@ -376,7 +376,7 @@ class PresenceController extends Controller
                         $pointage->moment?->format('H:i:s'),
                         $pointage->user?->matricule ?: $pointage->numero,
                         $pointage->nomAffiche(),
-                        ['entree' => 'Entrée', 'sortie' => 'Sortie'][$pointage->sens] ?? '—',
+                        ['entree' => 'Arrivée', 'sortie' => 'Départ'][$pointage->sens] ?? '—',
                         Pointage::MOYENS[$pointage->moyen] ?? $pointage->moyen,
                     ], ';');
                 }

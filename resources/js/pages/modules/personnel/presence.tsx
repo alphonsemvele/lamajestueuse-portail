@@ -392,11 +392,11 @@ export default function Presence({ pointages, filtres, instituts, resume, parPer
                                         <td className="px-4 py-2.5">
                                             {pointage.sens === 'entree' ? (
                                                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[12px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                                                    ↓ Entrée
+                                                    ↓ Arrivée
                                                 </span>
                                             ) : pointage.sens === 'sortie' ? (
                                                 <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[12px] font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
-                                                    ↑ Sortie
+                                                    ↑ Départ
                                                 </span>
                                             ) : (
                                                 <span className="text-ink-400">—</span>

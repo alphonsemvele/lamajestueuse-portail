@@ -20,6 +20,7 @@ use App\Http\Controllers\Modules\BadgeController;
 use App\Http\Controllers\Modules\DirectoryController;
 use App\Http\Controllers\Modules\InformationController;
 use App\Http\Controllers\Modules\MesBulletinsController;
+use App\Http\Controllers\Modules\MesPassagesController;
 use App\Http\Controllers\Modules\Personnel\PaieController;
 use App\Http\Controllers\Modules\Personnel\PersonnelController;
 use App\Http\Controllers\Modules\Personnel\PresenceController;
@@ -147,6 +148,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [MesBulletinsController::class, 'index'])->name('index');
         Route::get('/{bulletin}/pdf', [MesBulletinsController::class, 'telecharger'])->name('pdf');
     });
+
+    /*
+     * Arrivee / Depart : chacun consulte son propre historique de passages
+     * au lecteur. Ouvert a tout le personnel, en lecture seule.
+     */
+    Route::get('/mes-passages', [MesPassagesController::class, 'index'])->name('mes-passages.index');
 
     /*
      * Badges du personnel : la demande est ouverte a tous, le traitement est

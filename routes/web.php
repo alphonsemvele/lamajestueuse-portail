@@ -21,10 +21,12 @@ use App\Http\Controllers\Modules\DirectoryController;
 use App\Http\Controllers\Modules\InformationController;
 use App\Http\Controllers\Modules\MesBulletinsController;
 use App\Http\Controllers\Modules\MesPassagesController;
+use App\Http\Controllers\Modules\Personnel\ControlePresenceController;
 use App\Http\Controllers\Modules\Personnel\PaieController;
 use App\Http\Controllers\Modules\Personnel\PersonnelController;
 use App\Http\Controllers\Modules\Personnel\PresenceController;
 use App\Http\Controllers\Modules\Personnel\ReferentielController;
+use App\Http\Controllers\Modules\Personnel\ReglagesPresenceController;
 use App\Http\Controllers\Modules\ProfilController;
 use App\Http\Controllers\Modules\TutorielController;
 use App\Http\Controllers\PostController;
@@ -203,6 +205,39 @@ Route::middleware('auth')->group(function () {
         Route::get('/presence', [PresenceController::class, 'index'])->name('presence');
         Route::get('/presence/export', [PresenceController::class, 'exporter'])->name('presence.export');
 
+        /*
+         * Controle de presence : la journee, le registre du mois, les
+         * absences justifiees et les corrections, puis ce qui le fait
+         * tourner — pointeuses, horaires, reglages. Le journal brut du
+         * lecteur reste ci-dessus, sous « presence ».
+         */
+        Route::prefix('controle-presence')->name('controle.')->group(function () {
+            Route::get('/', [ControlePresenceController::class, 'jour'])->name('jour');
+            Route::get('/registre', [ControlePresenceController::class, 'registre'])->name('registre');
+            Route::get('/registre/export', [ControlePresenceController::class, 'exporterRegistre'])->name('registre.export');
+            Route::get('/absences', [ControlePresenceController::class, 'absences'])->name('absences');
+            Route::post('/justifications', [ControlePresenceController::class, 'storeJustification'])->name('justifications.store');
+            Route::put('/justifications/{justification}', [ControlePresenceController::class, 'trancherJustification'])->name('justifications.trancher');
+            Route::delete('/justifications/{justification}', [ControlePresenceController::class, 'destroyJustification'])->name('justifications.destroy');
+            Route::get('/justifications/{justification}/piece', [ControlePresenceController::class, 'pieceJustification'])->name('justifications.piece');
+            Route::post('/corrections', [ControlePresenceController::class, 'storeCorrection'])->name('corrections.store');
+
+            Route::get('/pointeuses', [ReglagesPresenceController::class, 'pointeuses'])->name('pointeuses');
+            Route::post('/pointeuses', [ReglagesPresenceController::class, 'storePointeuse'])->name('pointeuses.store');
+            Route::put('/pointeuses/{pointeuse}', [ReglagesPresenceController::class, 'updatePointeuse'])->name('pointeuses.update');
+            Route::post('/pointeuses/{pointeuse}/jeton', [ReglagesPresenceController::class, 'nouveauJeton'])->name('pointeuses.jeton');
+            Route::delete('/pointeuses/{pointeuse}', [ReglagesPresenceController::class, 'destroyPointeuse'])->name('pointeuses.destroy');
+            Route::post('/badgeages/{badgeage}/associer', [ReglagesPresenceController::class, 'associer'])->name('badgeages.associer');
+            Route::put('/reglages', [ReglagesPresenceController::class, 'reglages'])->name('reglages');
+
+            Route::get('/horaires', [ReglagesPresenceController::class, 'horaires'])->name('horaires');
+            Route::post('/horaires', [ReglagesPresenceController::class, 'storeHoraire'])->name('horaires.store');
+            Route::put('/horaires/{horaire}', [ReglagesPresenceController::class, 'updateHoraire'])->name('horaires.update');
+            Route::delete('/horaires/{horaire}', [ReglagesPresenceController::class, 'destroyHoraire'])->name('horaires.destroy');
+            Route::put('/employeurs/{employeur}/horaire', [ReglagesPresenceController::class, 'horaireEmployeur'])->name('horaires.employeur');
+        });
+        Route::put('/dossier/{user}/presence', [ControlePresenceController::class, 'identifiantsAgent'])->name('presence.agent');
+
         // Matricules et fichier du personnel.
         Route::get('/matricules/a-pourvoir', [PersonnelController::class, 'matriculesAPourvoir'])->name('matricules.apourvoir');
         Route::get('/matricules/prochain', [PersonnelController::class, 'prochainMatricule'])->name('matricules.prochain');
@@ -247,6 +282,8 @@ Route::middleware('auth')->group(function () {
         Route::delete('/paie/periode', [PaieController::class, 'viderMois'])->name('paie.vider');
         Route::get('/contrats/{contrat}/bulletin', [PaieController::class, 'apercuContrat'])->name('contrat.bulletin');
         Route::post('/contrats/{contrat}/ajustements', [PaieController::class, 'storeAjustement'])->name('ajustements.store');
+        // Proposee par le controle de presence, posee seulement sur demande.
+        Route::post('/paie/bulletins/{bulletin}/retenue-absences', [PaieController::class, 'retenueAbsences'])->name('paie.retenue-absences');
         Route::delete('/ajustements/{ajustement}', [PaieController::class, 'destroyAjustement'])->name('ajustements.destroy');
 
         // ----------------------------------------------- referentiels

@@ -1,6 +1,7 @@
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 import ApercuPdf from '@/components/apercu-pdf';
+import { duree, type SynthesePresence } from '@/components/presence';
 import Icon from '@/components/icon';
 import { Alert, Card, Input, Select, Textarea } from '@/components/ui';
 import PersonnelLayout from '@/layouts/personnel-layout';
@@ -45,6 +46,11 @@ interface Props {
     employeur: { nom: string; sigle: string; niu: string | null; numeroCnps: string | null; signataire: string | null } | null;
     agent: { id: number; nom: string | null; numeroCnps: string | null; enfants: number } | null;
     ajustements: { id: number; type: string; mode: string; libelle: string; montant: number; motif: string | null }[];
+    /** La présence du mois : pour lire le bulletin, jamais pour le calculer. */
+    presence: SynthesePresence | null;
+    /** Une retenue proposée par le contrôle de présence, si le réglage l'active. */
+    retenueAbsences: { jours: number; joursOuvres: number; montant: number; libelle: string; motif: string } | null;
+    retenueAbsencesActivee: boolean;
     peutGerer: boolean;
 }
 
@@ -78,7 +84,17 @@ function Ligne({ ligne, signe }: { ligne: LigneDetail; signe: '+' | '−' }) {
     );
 }
 
-export default function DetailBulletin({ bulletin, contrat, employeur, agent, ajustements, peutGerer }: Props) {
+export default function DetailBulletin({
+    bulletin,
+    contrat,
+    employeur,
+    agent,
+    ajustements,
+    presence,
+    retenueAbsences,
+    retenueAbsencesActivee,
+    peutGerer,
+}: Props) {
     const { errors } = usePage<SharedProps & { errors: Record<string, string> }>().props;
     const [ouvert, setOuvert] = useState(false);
     const [apercu, setApercu] = useState(false);
@@ -333,6 +349,79 @@ export default function DetailBulletin({ bulletin, contrat, employeur, agent, aj
                             </Bouton>
                         </div>
                     </form>
+                </Card>
+            )}
+
+            {presence && (
+                <Card className="p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h2 className="text-sm font-semibold text-ink-900 dark:text-white">Présence du mois</h2>
+                            <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">
+                                D'après le contrôle de présence. Elle ne modifie pas le bulletin d'elle-même.
+                            </p>
+                        </div>
+                        {contrat?.userId && (
+                            <Link
+                                href={`${routes.personnel.agent(contrat.userId)}?presence=${bulletin.annee}-${String(bulletin.mois).padStart(2, '0')}`}
+                                className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-300"
+                            >
+                                Voir le détail
+                            </Link>
+                        )}
+                    </div>
+                    <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                        <div>
+                            <dt className="text-[11px] uppercase tracking-wide text-ink-400">Présent</dt>
+                            <dd className="font-semibold tabular-nums text-ink-900 dark:text-white">
+                                {presence.presents} / {presence.joursOuvres} j
+                            </dd>
+                        </div>
+                        <div>
+                            <dt className="text-[11px] uppercase tracking-wide text-ink-400">Absences non justifiées</dt>
+                            <dd className={presence.absencesNonJustifiees > 0 ? 'font-semibold tabular-nums text-red-600 dark:text-red-400' : 'font-semibold tabular-nums text-ink-900 dark:text-white'}>
+                                {presence.absencesNonJustifiees} j
+                                <span className="ml-1 text-xs font-normal text-ink-500">({presence.absencesJustifiees} justifiée(s))</span>
+                            </dd>
+                        </div>
+                        <div>
+                            <dt className="text-[11px] uppercase tracking-wide text-ink-400">Retards</dt>
+                            <dd className="font-semibold tabular-nums text-ink-900 dark:text-white">
+                                {presence.retards} <span className="text-xs font-normal text-ink-500">({duree(presence.minutesRetard)})</span>
+                            </dd>
+                        </div>
+                        <div>
+                            <dt className="text-[11px] uppercase tracking-wide text-ink-400">Heures</dt>
+                            <dd className="font-semibold tabular-nums text-ink-900 dark:text-white">
+                                {presence.heures} h <span className="text-xs font-normal text-ink-500">/ {presence.heuresAttendues} h attendues</span>
+                            </dd>
+                        </div>
+                    </dl>
+
+                    {retenueAbsences && peutGerer && modifiable && (
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm dark:border-amber-500/30 dark:bg-amber-500/10">
+                            <p className="text-amber-900 dark:text-amber-200">
+                                Retenue proposée : <strong>{fcfa(retenueAbsences.montant)}</strong> pour {retenueAbsences.jours} jour(s) d'absence non
+                                justifiée sur {retenueAbsences.joursOuvres} jour(s) ouvré(s). Rien n'est retenu tant que vous ne l'ajoutez pas.
+                            </p>
+                            <Bouton
+                                variante="secondaire"
+                                icon="moins"
+                                disabled={action.processing}
+                                onClick={() =>
+                                    confirm(`Ajouter la retenue « ${retenueAbsences.libelle} » de ${fcfa(retenueAbsences.montant)} au brouillon ?`) &&
+                                    action.post(routes.personnel.retenueAbsences(bulletin.id), { preserveScroll: true })
+                                }
+                            >
+                                Ajouter la retenue
+                            </Bouton>
+                        </div>
+                    )}
+                    {!retenueAbsencesActivee && presence.absencesNonJustifiees > 0 && peutGerer && modifiable && (
+                        <p className="mt-3 text-xs text-ink-500 dark:text-ink-400">
+                            La retenue pour absences n'est pas proposée : le réglage est désactivé (Pointeuses › réglages).
+                        </p>
+                    )}
                 </Card>
             )}
 

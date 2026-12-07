@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react';
 import Avatar from '@/components/avatar';
 import Icon from '@/components/icon';
 import PhotoField from '@/components/photo-field';
+import { type Horaire, type JourPresence, ListeJours, type SynthesePresence, TuilesSynthese } from '@/components/presence';
 import { Card, ErrorSummary, Input, Select, Textarea } from '@/components/ui';
 import PersonnelLayout from '@/layouts/personnel-layout';
 import { type Cadrage, lireCadrage, pourEnvoi } from '@/lib/cadrage';
@@ -121,8 +122,21 @@ interface BulletinLigne {
     statut: string;
 }
 
+/** La présence d'un mois, vue depuis la fiche (ControlePresenceController::pourLaFiche). */
+interface PresenceFiche {
+    mois: string;
+    moisLibelle: string;
+    jours: JourPresence[];
+    synthese: SynthesePresence;
+    horaire: Horaire & { propre: boolean };
+    identifiants: { numeroPointeuse: string | null; numeroCarte: string | null; numeroDeduit: string; horaireId: number | null };
+    horaires: { id: number; nom: string }[];
+    justifications: { id: number; typeLibelle: string; du: string; au: string; statutLibelle: string; motif: string | null }[];
+}
+
 interface Props {
     agent: Agent;
+    presence: PresenceFiche;
     diplomes: Diplome[];
     contrats: Contrat[];
     evenements: Evenement[];
@@ -195,11 +209,12 @@ export default function FicheAgent({
     documents,
     bulletins,
     referentiels,
+    presence,
     peutGerer,
 }: Props) {
     const [onglet, setOnglet] = useState<
-        'dossier' | 'diplomes' | 'contrats' | 'carriere' | 'documents' | 'bulletins'
-    >('dossier');
+        'dossier' | 'diplomes' | 'contrats' | 'carriere' | 'documents' | 'bulletins' | 'presence'
+    >(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('presence') ? 'presence' : 'dossier'));
 
     const onglets = [
         { cle: 'dossier', libelle: 'Dossier', icon: 'user', compte: null },
@@ -208,6 +223,7 @@ export default function FicheAgent({
         { cle: 'carriere', libelle: 'Carrière', icon: 'layers', compte: evenements.length },
         { cle: 'documents', libelle: 'Documents', icon: 'document', compte: documents.length },
         { cle: 'bulletins', libelle: 'Bulletins', icon: 'wallet', compte: bulletins.length },
+        { cle: 'presence', libelle: 'Présence', icon: 'clock', compte: null },
     ] as const;
 
     return (
@@ -299,6 +315,7 @@ export default function FicheAgent({
                     />
                 )}
                 {onglet === 'bulletins' && <Bulletins bulletins={bulletins} />}
+                {onglet === 'presence' && <Presence agent={agent} presence={presence} peutGerer={peutGerer} />}
         </PersonnelLayout>
     );
 }
@@ -1618,5 +1635,114 @@ function Bulletins({ bulletins }: { bulletins: BulletinLigne[] }) {
                 )}
             </div>
         </Card>
+    );
+}
+
+// ----------------------------------------------------------------- presence
+
+/**
+ * La présence d'un mois : la synthèse, les jours, et — pour la RH — sous quel
+ * numéro la pointeuse connaît la personne et quel horaire elle suit.
+ */
+function Presence({ agent, presence, peutGerer }: { agent: Agent; presence: PresenceFiche; peutGerer: boolean }) {
+    const identifiants = useForm({
+        numero_pointeuse: presence.identifiants.numeroPointeuse ?? '',
+        numero_carte: presence.identifiants.numeroCarte ?? '',
+        horaire_travail_id: presence.identifiants.horaireId ? String(presence.identifiants.horaireId) : '',
+    });
+
+    const changerDeMois = (pas: number) => {
+        const [annee, mois] = presence.mois.split('-').map(Number);
+        const date = new Date(annee, mois - 1 + pas, 1);
+        const cle = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+
+        router.get(routes.personnel.agent(agent.userId), { presence: cle }, { only: ['presence'], preserveState: true, preserveScroll: true, replace: true });
+    };
+
+    const enregistrer = (event: FormEvent) => {
+        event.preventDefault();
+        identifiants.put(routes.personnel.controle.agent(agent.userId), { preserveScroll: true });
+    };
+
+    return (
+        <div className="space-y-6">
+            <Card className="p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-1">
+                        <button type="button" onClick={() => changerDeMois(-1)} aria-label="Mois précédent" className="rounded-lg p-2 text-ink-500 hover:bg-ink-100 dark:hover:bg-white/10">
+                            <Icon name="chevron-right" className="h-4 w-4 rotate-180" />
+                        </button>
+                        <h2 className="min-w-[140px] text-center text-sm font-semibold capitalize text-ink-900 dark:text-white">{presence.moisLibelle}</h2>
+                        <button type="button" onClick={() => changerDeMois(1)} aria-label="Mois suivant" className="rounded-lg p-2 text-ink-500 hover:bg-ink-100 dark:hover:bg-white/10">
+                            <Icon name="chevron-right" className="h-4 w-4" />
+                        </button>
+                    </div>
+                    <p className="text-xs text-ink-500 dark:text-ink-400">
+                        Horaire « {presence.horaire.nom} » : {presence.horaire.heureArrivee} → {presence.horaire.heureDepart}, tolérance{' '}
+                        {presence.horaire.tolerance} min{presence.horaire.propre ? ' (propre à l’agent)' : ''}.
+                    </p>
+                </div>
+
+                <div className="mt-5">
+                    <TuilesSynthese synthese={presence.synthese} />
+                </div>
+
+                <div className="mt-5">
+                    <ListeJours jours={presence.jours} />
+                </div>
+            </Card>
+
+            {presence.justifications.length > 0 && (
+                <Card className="p-6">
+                    <h2 className="text-sm font-semibold text-ink-900 dark:text-white">Absences justifiées</h2>
+                    <ul className="mt-3 divide-y divide-ink-100 text-sm dark:divide-white/5">
+                        {presence.justifications.map((justification) => (
+                            <li key={justification.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                                <span className="text-ink-900 dark:text-white">
+                                    {justification.typeLibelle}
+                                    {justification.motif && <span className="text-ink-500 dark:text-ink-400"> — {justification.motif}</span>}
+                                </span>
+                                <span className="text-xs text-ink-500 dark:text-ink-400">
+                                    {dateCourte(justification.du)} → {dateCourte(justification.au)} · {justification.statutLibelle}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </Card>
+            )}
+
+            {peutGerer && (
+                <Card className="p-6">
+                    <h2 className="text-sm font-semibold text-ink-900 dark:text-white">Pointeuse et horaire</h2>
+                    <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">
+                        Sans numéro saisi, la pointeuse doit connaître cette personne sous le numéro{' '}
+                        <strong className="tabular-nums">{presence.identifiants.numeroDeduit || '—'}</strong> (les chiffres du matricule).
+                    </p>
+                    <form onSubmit={enregistrer} className="mt-4 grid gap-4 sm:grid-cols-3">
+                        <Champ libelle="Numéro dans la pointeuse" erreur={identifiants.errors.numero_pointeuse} aide="Seulement s'il diffère du matricule.">
+                            <Input value={identifiants.data.numero_pointeuse} onChange={(event) => identifiants.setData('numero_pointeuse', event.target.value)} placeholder={presence.identifiants.numeroDeduit} />
+                        </Champ>
+                        <Champ libelle="Numéro de carte" erreur={identifiants.errors.numero_carte}>
+                            <Input value={identifiants.data.numero_carte} onChange={(event) => identifiants.setData('numero_carte', event.target.value)} />
+                        </Champ>
+                        <Champ libelle="Horaire" erreur={identifiants.errors.horaire_travail_id}>
+                            <Select value={identifiants.data.horaire_travail_id} onChange={(event) => identifiants.setData('horaire_travail_id', event.target.value)}>
+                                <option value="">Celui de son employeur</option>
+                                {presence.horaires.map((horaire) => (
+                                    <option key={horaire.id} value={horaire.id}>
+                                        {horaire.nom}
+                                    </option>
+                                ))}
+                            </Select>
+                        </Champ>
+                        <div className="flex justify-end sm:col-span-3">
+                            <Bouton type="submit" icon="check" disabled={identifiants.processing}>
+                                Enregistrer
+                            </Bouton>
+                        </div>
+                    </form>
+                </Card>
+            )}
+        </div>
     );
 }

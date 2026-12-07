@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Services\BulletinPdf;
 use App\Services\CourrielsPortail;
 use App\Services\PaieService;
+use App\Services\Presence\CalculPresence;
+use App\Services\Presence\RetenueAbsences;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -121,7 +123,7 @@ class PaieController extends Controller
         ]);
     }
 
-    public function show(Request $request, Bulletin $bulletin): Response
+    public function show(Request $request, Bulletin $bulletin, RetenueAbsences $retenue): Response
     {
         $this->autoriserAcces($request->user());
         $this->verifierEntite($request, $bulletin->employeur_id);
@@ -136,8 +138,50 @@ class PaieController extends Controller
             'ajustements' => Ajustement::where('contrat_id', $bulletin->contrat_id)
                 ->where('mois', $bulletin->mois)->where('annee', $bulletin->annee)
                 ->get()->map(fn (Ajustement $a) => $a->toUiArray())->all(),
+            // La presence du mois, pour lire le bulletin en connaissance de
+            // cause. Elle n'y retient rien d'elle-meme.
+            'presence' => $bulletin->agent?->user
+                ? app(CalculPresence::class)->synthese($bulletin->agent->user, (int) $bulletin->mois, (int) $bulletin->annee)
+                : null,
+            'retenueAbsences' => $this->peutGerer($request->user()) ? $retenue->proposition($bulletin) : null,
+            'retenueAbsencesActivee' => RetenueAbsences::estActivee(),
             'peutGerer' => $this->peutGerer($request->user()),
         ]);
+    }
+
+    /**
+     * Pose sur le brouillon la retenue que propose le controle de presence.
+     *
+     * Rien ne se retient sans ce geste : le reglage doit etre active, et le
+     * gestionnaire doit le demander, bulletin par bulletin. Le montant est
+     * recalcule ici, jamais repris du formulaire.
+     */
+    public function retenueAbsences(Request $request, Bulletin $bulletin, RetenueAbsences $retenue, PaieService $paie): RedirectResponse
+    {
+        $this->autoriserGestion($request->user());
+        $this->verifierEntite($request, $bulletin->employeur_id);
+
+        $bulletin->load(['agent.user', 'contrat.echelon', 'contrat.profil.echelon']);
+        $proposition = $retenue->proposition($bulletin);
+
+        if ($proposition === null) {
+            return back()->withErrors(['ajustement' => __('Aucune retenue pour absences à proposer sur ce bulletin.')]);
+        }
+
+        $bulletin->contrat->ajustements()->create([
+            'mois' => $bulletin->mois,
+            'annee' => $bulletin->annee,
+            'type' => 'retenue',
+            'mode' => 'fixe',
+            'libelle' => $proposition['libelle'],
+            'montant' => $proposition['montant'],
+            'motif' => $proposition['motif'],
+            'saisi_par' => $request->user()->id,
+        ]);
+
+        $paie->recalculer($bulletin);
+
+        return back()->with('status', __('Retenue pour absences ajoutée au brouillon.'));
     }
 
     /** Prepare les bulletins du mois pour un employeur, ou pour tous. */

@@ -403,6 +403,8 @@ class PersonnelController extends Controller
                 'niveaux' => Diplome::NIVEAUX,
                 'documents' => DocumentAgent::TYPES,
             ],
+            // La presence d'un mois : rechargee seule quand on change de mois.
+            'presence' => fn () => app(ControlePresenceController::class)->pourLaFiche($user, $request->query('presence')),
             'peutGerer' => $this->peutGerer($request->user()),
         ]);
     }

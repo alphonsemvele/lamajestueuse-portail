@@ -42,6 +42,16 @@ export default function PersonnelLayout({ title, peutGerer, entete, children }: 
             ],
         },
         {
+            titre: 'Contrôle de présence',
+            liens: [
+                { libelle: 'Aujourd’hui', href: routes.personnel.controle.jour, icon: 'check' },
+                { libelle: 'Registre du mois', href: routes.personnel.controle.registre, icon: 'calendar' },
+                { libelle: 'Absences & corrections', href: routes.personnel.controle.absences, icon: 'clipboard' },
+                { libelle: 'Horaires', href: routes.personnel.controle.horaires, icon: 'clock' },
+                ...(peutGerer ? [{ libelle: 'Pointeuses', href: routes.personnel.controle.pointeuses, icon: 'monitor' }] : []),
+            ],
+        },
+        {
             titre: 'Paie',
             liens: [
                 { libelle: 'Payer les salaires', href: routes.personnel.paie, icon: 'wallet' },

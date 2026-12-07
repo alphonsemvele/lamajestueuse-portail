@@ -4,8 +4,13 @@ namespace App\Http\Controllers\Modules;
 
 use App\Http\Controllers\Concerns\ServesModule;
 use App\Http\Controllers\Controller;
+use App\Models\JustificationAbsence;
 use App\Models\Pointage;
+use App\Models\User;
 use App\Services\LecteurHikvision;
+use App\Services\Presence\CalculPresence;
+use App\Services\Presence\PresenceQuotidienne;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -24,7 +29,7 @@ class MesPassagesController extends Controller
 
     public const MODULE = 'arrivee_depart';
 
-    public function index(Request $request): Response
+    public function index(Request $request, CalculPresence $calcul): Response
     {
         $this->autoriserAcces($request->user());
 
@@ -72,6 +77,34 @@ class MesPassagesController extends Controller
                 'nom' => $user->fullName(),
                 'matricule' => $user->matricule,
             ],
+            /*
+             * Mes presences : le mois vu par le controle de presence — les
+             * memes regles que le registre de la RH, appliquees a soi seul.
+             */
+            'presence' => fn () => $this->monMois($user, $request->query('mois'), $calcul),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function monMois(User $user, mixed $mois, CalculPresence $calcul): array
+    {
+        $debut = is_string($mois) && preg_match('/^\d{4}-\d{2}$/', $mois) === 1
+            ? CarbonImmutable::parse($mois.'-01')
+            : PresenceQuotidienne::maintenant()->startOfMonth();
+
+        [$du, $au] = CalculPresence::bornesDuMois($debut->month, $debut->year);
+        $jours = $calcul->jours($user, $du, $au);
+
+        return [
+            'mois' => $debut->format('Y-m'),
+            'moisLibelle' => $debut->locale('fr')->translatedFormat('F Y'),
+            'precedent' => $debut->subMonth()->format('Y-m'),
+            'suivant' => $debut->addMonth()->lte(PresenceQuotidienne::maintenant()) ? $debut->addMonth()->format('Y-m') : null,
+            'jours' => $jours,
+            'synthese' => $calcul->resumer($jours, $calcul->horaireDe($user)),
+            'horaire' => $calcul->horaireDe($user)->toUiArray(),
+            'justifications' => $user->justificationsAbsence()->orderByDesc('du')->limit(10)->get()
+                ->map(fn (JustificationAbsence $j) => $j->toUiArray())->all(),
+        ];
     }
 }

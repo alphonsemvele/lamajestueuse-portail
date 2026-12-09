@@ -109,8 +109,16 @@ class PresenceController extends Controller
             return preg_match('/^\d{4}-\d{2}-\d{2}$/', $valeur) === 1 ? $valeur : null;
         };
 
-        $du = $lire('du') ?? $lire('jour') ?? now()->toDateString();
-        $au = $lire('au') ?? $du;
+        $duLu = $lire('du') ?? $lire('jour');
+        $auLu = $lire('au');
+
+        // À l'ouverture, sans aucune borne demandée : les 7 derniers jours.
+        if ($duLu === null && $auLu === null) {
+            return [now()->subDays(6)->toDateString(), now()->toDateString()];
+        }
+
+        $du = $duLu ?? $auLu;
+        $au = $auLu ?? $du;
 
         if ($du > $au) {
             [$du, $au] = [$au, $du];
